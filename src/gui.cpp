@@ -37,9 +37,9 @@ extern const char* const kTermsText;    // ... and from ADDITIONAL_TERMS.md
 namespace {
 namespace fs = std::filesystem;
 
-constexpr const char* kTitle = "Bloodborne Android Rebuild Tool";
-constexpr const char* kRepo = "https://github.com/ducvd89/Bloodborne-android-rebuild-tool";
-constexpr const char* kDocs = "https://github.com/ducvd89/Bloodborne-android-rebuild-tool#readme";
+constexpr const char* kTitle = "BB4Armada-Rebuild - AOT Compiler";
+constexpr const char* kRepo = "https://github.com/millee91/BB4Armada-Rebuild";
+constexpr const char* kDocs = "https://github.com/millee91/BB4Armada-Rebuild#readme";
 
 // The stages the build reports (player.cpp) with their share of the whole bar.
 struct StageInfo { const char* id; const char* label; float weight; };
@@ -63,6 +63,9 @@ struct State {
 } g;
 
 char g_pkgs[2048] = "", g_game[2048] = "", g_out[2048] = "";
+int g_profile = 0;
+const char* const kProfileIds[] = {"compatible", "rp6-optimized"};
+const char* const kProfileLabels[] = {"Compatible (upstream)", "RP6 Optimized (O2)"};
 bool g_gameMode = false;  // the source: an extracted game (eboot.bin) instead of PKG files
 bool g_builtGame = false;  // the source of the last build (the radios can change after it)
 std::mutex g_pickMu;
@@ -117,9 +120,10 @@ void startBuild() {
   }
   g_builtGame = g_gameMode;
   const std::string pkgs = g_gameMode ? g_game : g_pkgs, out = g_out, flag = g_gameMode ? "--game" : "--pkgs";
-  g.worker = std::thread([pkgs, out, flag] {
+  const std::string profile = kProfileIds[g_profile];
+  g.worker = std::thread([pkgs, out, flag, profile] {
     std::string err;
-    int code = runProcess({selfPath(), flag, pkgs, "--out", out, "--machine"}, onLine, [] { return g.cancel.load(); }, err, true);
+    int code = runProcess({selfPath(), flag, pkgs, "--out", out, "--machine", "--profile", profile}, onLine, [] { return g.cancel.load(); }, err, true);
     std::lock_guard<std::mutex> l(g.mu);
     g.running = false; g.finished = true;
     if (g.cancel) { g.cancelled = true; g.failed = true; }
@@ -249,8 +253,8 @@ void frame(SDL_Window* win) {
   ImGui::TextColored(ImVec4(0.776f, 0.678f, 0.463f, 1.f), "%s", kTitle);
   ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize("About").x - ImGui::GetStyle().FramePadding.x * 2 - ImGui::GetStyle().WindowPadding.x);
   if (ImGui::Button("About")) g_aboutOpen = true;
-  ImGui::TextWrapped(g_gameMode ? "Compiles your Bloodborne game's code for the native CPU: gives the \"aot\" folder to put next to the game's eboot.bin on your phone."
-                                : "Builds the folder to copy to your phone: your Bloodborne game (unpacked from your PKG files) with the game's code compiled for the native CPU.");
+  ImGui::TextWrapped(g_gameMode ? "Compiles your Bloodborne game's code for the native CPU: gives the \"aot\" folder to put next to the game's eboot.bin on your console."
+                                : "Builds the folder to copy to your console: your Bloodborne game (unpacked from your PKG files) with the game's code compiled for the native CPU.");
   ImGui::Separator();
 
   bool running, finished, failed, cancelled;
@@ -272,7 +276,11 @@ void frame(SDL_Window* win) {
   if (ImGui::RadioButton("From an extracted game  (the folder with eboot.bin, sce_module and sce_sys, update 1.09 merged)", g_gameMode)) g_gameMode = true;
   ImGui::EndDisabled();
   pathRow(nullptr, "##game", g_game, sizeof g_game, 2, win, !running && g_gameMode, true);
-  pathRow("Output folder  (everything the phone needs goes into it)", "##out", g_out, sizeof g_out, 1, win, !running);
+  pathRow("Output folder  (everything the console needs goes into it)", "##out", g_out, sizeof g_out, 1, win, !running);
+
+  ImGui::BeginDisabled(running);
+  ImGui::Combo("AOT profile", &g_profile, kProfileLabels, IM_ARRAYSIZE(kProfileLabels));
+  ImGui::EndDisabled();
 
   const bool ready = !running && trimmed(g_gameMode ? g_game : g_pkgs).size() > 0 && trimmed(g_out).size() > 0;
   ImGui::BeginDisabled(!ready);
@@ -298,8 +306,8 @@ void frame(SDL_Window* win) {
   }
   if (finished && !failed && !result.empty()) {
     ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.56f, 0.75f, 0.50f, 1.f));
-    if (g_builtGame) ImGui::TextWrapped("Done: copy the folder\n    %s\n(named \"aot\") next to eboot.bin in the game folder on your phone, or into the extracted game folder before you copy it to the phone. Then choose the game folder in the app (Menu > Game folder). The app imports the native CPU files by itself.", result.c_str());
-    else ImGui::TextWrapped("Done: copy the folder\n    %s\nto your phone and choose it as the game folder in the app (Menu > Game folder). The app imports the native CPU files in it by itself.", result.c_str());
+    if (g_builtGame) ImGui::TextWrapped("Done: copy the folder\n    %s\n(named \"aot\") next to eboot.bin in the game folder on your console, or into the extracted game folder before you copy it to the console. Use this game folder with BB4Armada-Core.", result.c_str());
+    else ImGui::TextWrapped("Done: copy the folder\n    %s\nto your console and use it with BB4Armada-Core.", result.c_str());
     ImGui::PopStyleColor();
     if (ImGui::Button("Open the folder")) { std::string dir = g_builtGame ? result + (result.find('\\') != std::string::npos ? "\\aot" : "/aot") : result;
       std::string url = std::string("file://") + (dir.size() > 1 && dir[1] == (char)58 ? "/" : "") + dir; SDL_OpenURL(url.c_str()); }
@@ -337,9 +345,9 @@ int guiMain(int argc, char** argv) {
   if (g_out[0] == 0) {
     const char* home = getenv("HOME"); if (!home) home = getenv("USERPROFILE");
 #ifdef _WIN32
-    if (home) snprintf(g_out, sizeof g_out, "%s\\Bloodborne-for-phone", home);
+    if (home) snprintf(g_out, sizeof g_out, "%s\\Bloodborne-for-console", home);
 #else
-    if (home) snprintf(g_out, sizeof g_out, "%s/Bloodborne-for-phone", home);
+    if (home) snprintf(g_out, sizeof g_out, "%s/Bloodborne-for-console", home);
 #endif
   }
   SDL_SetHint(SDL_HINT_APP_NAME, kTitle);
