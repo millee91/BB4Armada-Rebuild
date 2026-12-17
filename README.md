@@ -1,24 +1,52 @@
 # BB4Armada-Rebuild
 
-Local AOT recompilation toolkit for Bloodborne on ARM64 handhelds, based on [Bloodborne Android Rebuild Tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool).
+**Windows-hosted AOT recompilation toolkit for Bloodborne on ArmadaOS and Linux ARM64.**
 
-## Roadmap
+[BB4Armada](https://github.com/millee91/BB4Armada) · [BB4Armada-Core](https://github.com/millee91/BB4Armada-Core) · [Upstream rebuild tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool)
 
-- Windows graphical rebuild workflow.
-- Integrated [Orbis CLI](https://github.com/Antti/orbis) for local PKG extraction.
-- Retroid Pocket 6 optimization profiles and BB4Armada-Core compatibility.
+> **Status:** This repository is currently an upstream fork. The BB4Armada-specific Windows build, Orbis integration and ArmadaOS profiles are still being developed in a separate private branch and have **not** been migrated or validated here. Do not treat the inherited source or upstream instructions as a BB4Armada release.
 
-## Status
+## What this project does
 
-Public fork setup only. Orbis integration and device-specific changes have not yet been migrated or validated here.
+BB4Armada-Rebuild is the host-side tool intended to translate code from your own Bloodborne game files into an **AArch64 AOT library** for BB4Armada-Core on Linux ARM64 handhelds. The tool runs on a **Windows PC**; the generated library is used by a **Linux/ArmadaOS device**, such as the Retroid Pocket 6.
 
-Users provide their own lawfully obtained game files. No game-specific AOT libraries or game files are distributed.
+**This is not an Android application.** References to Android below concern the original upstream project and its historical compilation targets, not the intended BB4Armada platform.
 
-See [BB4Armada](https://github.com/millee91/BB4Armada) and [BB4Armada-Core](https://github.com/millee91/BB4Armada-Core). Upstream GPL-3.0 licensing and copyright notices are retained; Orbis is separately licensed under MIT OR Apache-2.0.
+## Planned workflow
 
----
+1. Supply your own lawfully obtained Bloodborne files (PKGs or an extracted game).
+2. Run the Windows graphical rebuild tool.
+3. For PKG input, extract locally using the separate **Orbis CLI** executable.
+4. Generate the device-compatible AOT library on your PC.
+5. Copy the generated AOT output into the game directory for BB4Armada-Core on ArmadaOS.
 
-## Original upstream documentation
+The exact output format, compatibility and install procedure will be documented after public build and device validation.
+
+## Intended features
+
+- Windows x86-64 graphical interface and local AOT compilation.
+- Integrated [Orbis CLI](https://github.com/Antti/orbis) v0.6.0 as a separate extraction utility.
+- Retroid Pocket 6 / ArmadaOS profiles, including our 540p project configuration.
+- No game files or game-derived AOT binaries included in public releases.
+
+## Building and releases
+
+There is **no verified BB4Armada-Rebuild release in this repository yet**. The build scripts and downloads described in the original upstream documentation below belong to that upstream project, and may refer to Android. Do not assume they produce the intended ArmadaOS-compatible BB4Armada build.
+
+## License, upstream and credits
+
+This repository is forked from [ducvd89/Bloodborne-android-rebuild-tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool), licensed under **GPL-3.0-or-later**; retain the inherited license and contributor notices when modifying or redistributing it.
+
+Orbis CLI is a separately distributed executable available under **MIT OR Apache-2.0**. Distribution of Orbis must retain its applicable license notices.
+
+No Bloodborne game data, executable dumps, PKGs or precompiled game-specific AOT libraries are distributed. Generated game-derived files are for the user's own lawful use.
+
+## Upstream documentation (historical Android references)
+
+<details>
+<summary>Expand original upstream README (Android and other platforms)</summary>
+
+The content in this section is preserved for upstream attribution and reference. It documents the **original Bloodborne Android Rebuild Tool**, not BB4Armada-specific installation instructions.
 
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Bloodborne Android Rebuild Tool
@@ -342,3 +370,5 @@ as in the Android app. See [NOTICES](NOTICES). Every file has an SPDX header.
 not a license condition; the license conditions are in ADDITIONAL_TERMS.md.)
 
 Not affiliated with Sony Interactive Entertainment or FromSoftware.
+
+</details>
