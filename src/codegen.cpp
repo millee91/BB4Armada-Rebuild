@@ -62,7 +62,7 @@ std::unique_ptr<TargetMachine> makeTargetMachine(const TargetSpec& t, bool jit) 
   }
   TargetOptions opts;
   opts.FunctionSections = false;
-  CodeGenOptLevel ol = t.opt <= 0 ? CodeGenOptLevel::None : t.opt == 1 ? CodeGenOptLevel::Less : CodeGenOptLevel::Default;
+  CodeGenOptLevel ol = t.opt <= 0 ? CodeGenOptLevel::None : t.opt == 1 ? CodeGenOptLevel::Less : t.opt == 2 ? CodeGenOptLevel::Default : CodeGenOptLevel::Aggressive;
   auto reloc = jit ? Reloc::Static : Reloc::PIC_;
   return std::unique_ptr<TargetMachine>(tg->createTargetMachine(tr, cpu, feat, opts, reloc, std::nullopt, ol, jit));
 }
@@ -79,6 +79,7 @@ void optimizeModule(Module& m, TargetMachine& tm, int level) {
   pb.registerModuleAnalyses(mam); pb.registerCGSCCAnalyses(cgam); pb.registerFunctionAnalyses(fam);
   pb.registerLoopAnalyses(lam); pb.crossRegisterProxies(lam, fam, cgam, mam);
   // O1: promote registers/flags to SSA, fold, and clean up. O2 adds GVN, DSE and a second round.
+  // Experimental O3 deliberately retains the verified O2 IR pipeline and uses aggressive LLVM machine code generation.
   const char* o1 = "function(sroa<modify-cfg>,early-cse<memssa>,simplifycfg,instcombine<no-verify-fixpoint>,dse,adce,simplifycfg)";
   const char* o2 = "function(sroa<modify-cfg>,early-cse<memssa>,simplifycfg,instcombine<no-verify-fixpoint>,correlated-propagation,reassociate,gvn,"
                    "dse,instcombine<no-verify-fixpoint>,simplifycfg,adce,instcombine<no-verify-fixpoint>)";
