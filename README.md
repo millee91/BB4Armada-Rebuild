@@ -1,3 +1,25 @@
+# BB4Armada-Rebuild
+
+Local AOT recompilation toolkit for Bloodborne on ARM64 handhelds, based on [Bloodborne Android Rebuild Tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool).
+
+## Roadmap
+
+- Windows graphical rebuild workflow.
+- Integrated [Orbis CLI](https://github.com/Antti/orbis) for local PKG extraction.
+- Retroid Pocket 6 optimization profiles and BB4Armada-Core compatibility.
+
+## Status
+
+Public fork setup only. Orbis integration and device-specific changes have not yet been migrated or validated here.
+
+Users provide their own lawfully obtained game files. No game-specific AOT libraries or game files are distributed.
+
+See [BB4Armada](https://github.com/millee91/BB4Armada) and [BB4Armada-Core](https://github.com/millee91/BB4Armada-Core). Upstream GPL-3.0 licensing and copyright notices are retained; Orbis is separately licensed under MIT OR Apache-2.0.
+
+---
+
+## Original upstream documentation
+
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Bloodborne Android Rebuild Tool
 
