@@ -79,11 +79,13 @@ uint64_t treeBytes(const fs::path& dir) {
 // Runs ps4-pkg-tool PKG STAGING and relays its "Progress-bytes: done total" lines (PkgInstaller.runTool).
 bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& staging, const std::string& label, std::string& err,
              const std::function<void(const std::string&)>& log, const std::function<bool()>& cancel) {
+  const bool useOrbis = lower(fs::path(tool).filename().string()).find("orbis") != std::string::npos;
   static const std::regex progress("Progress-bytes: (\\d+) (\\d+)");
   std::vector<std::string> tail;
   bool spaceChecked = false, tooBig = false;
   std::string runErr;
-  int code = runProcess({tool, pkg.path, utf8(staging)}, [&](const std::string& line) {
+  std::vector<std::string> command = useOrbis ? std::vector<std::string>{tool, "extract", pkg.path, "--output", utf8(staging)} : std::vector<std::string>{tool, pkg.path, utf8(staging)};
+  int code = runProcess(command, [&](const std::string& line) {
     std::smatch m;
     if (std::regex_match(line, m, progress)) {
       uint64_t done = std::stoull(m[1]), total = std::stoull(m[2]);
@@ -107,7 +109,7 @@ bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& stagin
     std::string all; for (auto& l : tail) all += l + "\n";
     if (all.find("file size is different") != std::string::npos || all.find("bigger than pkg size") != std::string::npos)
       err = label + " is damaged or incomplete";
-    else err = label + ": " + kEncrypted;
+    else err = label + ": " + (useOrbis ? "Orbis extraction failed (exit " + std::to_string(code) + "): " + all : std::string(kEncrypted));
     return false;
   }
   return true;
@@ -253,7 +255,7 @@ bool installPkgs(const PkgSet& set, const std::string& tool, const std::string& 
                  std::string& err, const std::function<void(const std::string&)>& log, const std::function<bool()>& cancel) {
   std::error_code ec;
   fs::path parent = fromUtf8(gameParent), game = parent / fromUtf8(set.titleId), staging = fromUtf8(work) / "staging";
-  if (!fs::is_regular_file(fromUtf8(tool), ec)) { err = "The PKG tool (ps4-pkg-tool) is missing from this installation: " + tool; return false; }
+  if (!fs::is_regular_file(fromUtf8(tool), ec)) { err = "The PKG extractor (orbis.exe or ps4-pkg-tool.exe) is missing: " + tool; return false; }
   if (fs::exists(game, ec)) { err = utf8(game) + " already exists. Choose an empty output folder, or delete that folder."; return false; }
   fs::create_directories(parent, ec);
   uint64_t need = set.base.size + GiB;
@@ -272,7 +274,13 @@ bool installPkgs(const PkgSet& set, const std::string& tool, const std::string& 
       fs::path root;
       int dirs = 0;
       for (auto& e : fs::directory_iterator(staging, ec)) if (e.is_directory(ec) && !e.is_symlink(ec)) { root = e.path(); ++dirs; }
-      if (dirs != 1) { err = label + ": " + kEncrypted; cleanup(); return false; }
+      if (lower(fs::path(tool).filename().string()).find("orbis") != std::string::npos) {
+        // Orbis writes directly to --output, whereas ps4-pkg-tool creates a child directory.
+        root = staging;
+        if (!fs::is_regular_file(root / "sce_sys" / "param.sfo", ec)) {
+          err = label + ": Orbis extraction produced no sce_sys/param.sfo"; cleanup(); return false;
+        }
+      } else if (dirs != 1) { err = label + ": " + kEncrypted; cleanup(); return false; }
       if (i == 0) {
         fs::rename(root, game, ec);
         if (ec) { err = "Cannot move the extracted game into place: " + ec.message(); cleanup(); return false; }
