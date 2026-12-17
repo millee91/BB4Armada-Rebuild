@@ -74,7 +74,9 @@ static void usage() {
         "  --emit-ll <hex vaddr|all> <file>   LLVM IR text (one function, or --limit N / all functions)\n"
         "  --obj <file>         compile to object files (<file> for 1 shard, else <base>.NNN.o + <base>.table.o)\n"
         "  --so <file>          compile and link a shared object: Android ARM64 (NDK ld.lld) or, with --target x86_64, a PC one (clang + lld)\n"
-        "  --target aarch64|x86_64   (default aarch64)     -O0 | -O1 (default) | -O2\n"
+        "  --target aarch64|x86_64   (default aarch64)     -O0 | -O1 (default) | -O2 | -O3 (experimental)\n"
+        "  --cpu <name>       LLVM target CPU (advanced)\n"
+        "  --features <list>  LLVM target feature list (advanced)\n"
         "  --shards <n>         modules compiled in parallel (default 64 or more: the memory plan makes the shards smaller, then the\n"
         "                       worker count lower, until the peak fits in 60% of the available RAM; 1 for --emit-ll)\n"
         "  --plan-only          print the memory plan (jobs, shards, estimated peak) and stop\n"
@@ -227,6 +229,9 @@ static int recompRun(int argc, char** argv) {
     else if (is("-O0")) cc.target.opt = 0;
     else if (is("-O1")) cc.target.opt = 1;
     else if (is("-O2")) cc.target.opt = 2;
+    else if (is("-O3")) cc.target.opt = 3;
+    else if (is("--cpu")) cc.target.cpu = arg();
+    else if (is("--features")) cc.target.features = arg();
     else if (is("--shards")) { cc.shards = std::max(1, atoi(arg())); shardsSet = true; }
     else if (is("--granular")) { std::string g = arg(); if (g == "off") cc.granular = CompileOptions::Granular::Off; else if (g == "jumps") cc.granular = CompileOptions::Granular::Jumps; else if (g == "all") cc.granular = CompileOptions::Granular::All; else usageExit(); }
     else if (is("--granular-funcs")) cc.granularList = arg();
