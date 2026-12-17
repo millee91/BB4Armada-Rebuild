@@ -2,7 +2,7 @@
 // Player mode of bb-recomp: `bb-recomp --game <dump folder> [--out <dir>]`.
 //
 // One command, no other inputs. The player's own PS4 dump of Bloodborne (eboot.bin as a decrypted SELF, sce_module/*.prx,
-// sce_sys/param.sfo) goes in; libbbaot.so and libbbaot.json come out, to be copied to the phone (the aot folder, next to eboot.bin).
+// sce_sys/param.sfo) goes in; libbbaot.so and libbbaot.json come out, to be copied to the console (the aot folder, next to eboot.bin).
 // Translated game code is derived from the game, so it is made here, on the player's machine, and never distributed.
 //
 // Steps: (1) check the folder, (2) build the same boot image the device's bb-prepare builds (shared/prepare/*.cpp are
@@ -102,29 +102,30 @@ void hookProgress(uint64_t done, uint64_t total) {
 }
 
 void playerUsage() {
-  fputs("bb-recomp: builds everything the phone needs for the native CPU from your own copy of Bloodborne.\n"
+  fputs("bb-recomp: builds everything the console needs for the native CPU from your own copy of Bloodborne.\n"
         "\n"
         "  bb-recomp --pkgs <folder with the game's PKG files> --out <output folder>\n"
         "  bb-recomp --game <extracted game folder or its eboot.bin> [--out <dir>]     (an already extracted dump: only <dir>/aot/libbbaot.so and .json are written)\n"
         "\n"
         "  --pkgs <dir>       a folder holding Bloodborne's base game PKG and its update PKG(s) (1.09). They are unpacked, merged and\n"
         "                     compiled. The output folder then holds the game folder (CUSA03173, as the app expects it) with aot/ inside\n"
-        "                     and a README.txt: copy it to the phone and choose it as the game folder in the app\n"
+        "                     and a README.txt: copy it to the console and choose it as the game folder in the app\n"
         "  --game <dir>       (or the path of its eboot.bin) the PS4 dump of Bloodborne with update 1.09 merged in: the folder that holds eboot.bin, sce_module/\n"
         "                     and sce_sys/ (e.g. CUSA03173). Nothing in it is changed\n"
         "  --out <dir>        the output folder (default: ./bb-recomp-out)\n"
-        "  --pkg-tool <file>  ps4-pkg-tool (default: next to this program)\n"
+        "  --profile <name>   compatible (default) | rp6-optimized\n"
+        "  --pkg-tool <file>  Orbis CLI or ps4-pkg-tool (defaults to Orbis when bundled)\n"
         "  --machine          progress lines for the GUI\n"
         "  --check-pkg <file> only run the damage check on one PKG\n"
         "  --jobs <n>         worker threads (default: the CPU cores minus two, at most 22; fewer when the memory needs it)\n"
         "  --mem-fraction <f> share of the free memory the compile may use (default 0.6)\n"
         "  --variants <dir>   a variant catalog to use instead of the one next to the tool (--no-variants: none)\n"
-        "  --extra-entries <file>  addresses the app reported as missing native entries: the misses log of the phone (logs/aot-misses.log) as it is.\n"
+        "  --extra-entries <file>  addresses the app reported as missing native entries: the misses log of the console (logs/aot-misses.log) as it is.\n"
         "                     Each becomes an entry of the library; rebuild with this when the app says a native entry is missing\n"
         "  --keep-work        keep the work folder (<out>/work: the game image and the object files)\n"
         "\n"
         "It takes a few minutes and needs about 3 GB of free disk space while it works. Then copy the game folder (or just its aot folder,\n"
-        "next to eboot.bin) to the phone and choose it as the game folder in the app (Menu -> Game folder): the app imports the native\n"
+        "next to eboot.bin) to the console and choose it as the game folder in the app (Menu -> Game folder): the app imports the native\n"
         "code by itself. Importing libbbaot.so and libbbaot.json by hand (Menu -> Native CPU (recompiled) -> Import) also works.\n"
         "See docs/NATIVE_CPU.md.\n", stdout);
 }
@@ -182,6 +183,7 @@ int runPrepare(const std::string& game, const std::string& data, std::string& er
 int playerMain(int argc, char** argv) {
   std::string gameArg, pkgsArg, outArg = "bb-recomp-out", variantsArg, jobs, memFraction, toolArg, extraArg;
   bool keepWork = false, noVariants = false;
+  std::string profile = "compatible";
   std::string checkOnly;
   for (int i = 1; i < argc; ++i) {
     auto is = [&](const char* s) { return !strcmp(argv[i], s); };
@@ -189,6 +191,12 @@ int playerMain(int argc, char** argv) {
     if (is("--game")) gameArg = arg();
     else if (is("--pkgs")) pkgsArg = arg();
     else if (is("--out")) outArg = arg();
+    else if (is("--profile")) {
+      profile = arg();
+      if (profile != "compatible" && profile != "rp6-optimized") {
+        fprintf(stderr, "Unknown AOT profile: %s\n", profile.c_str()); return 2;
+      }
+    }
     else if (is("--jobs")) jobs = arg();
     else if (is("--mem-fraction")) memFraction = arg();
     else if (is("--variants")) variantsArg = arg();
@@ -222,7 +230,7 @@ int playerMain(int argc, char** argv) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
 
   const auto t0 = clk::now();
-  printf("bb-recomp %s (LLVM %s): builds what the phone needs for the native CPU, from your own copy of Bloodborne.\n", BBR_TOOL_VERSION, LLVM_VERSION_STRING);
+  printf("bb-recomp %s (LLVM %s): builds what the console needs for the native CPU, from your own copy of Bloodborne.\n", BBR_TOOL_VERSION, LLVM_VERSION_STRING);
   printf("The result is derived from your game: keep it for yourself and never share it.\n");
 
   std::error_code ec;
@@ -253,7 +261,7 @@ int playerMain(int argc, char** argv) {
     std::string tool = toolArg;
     if (tool.empty()) {
       const std::string b = bundleDirDefault();
-      for (const std::string& c : {exeDirectory() + "/ps4-pkg-tool", exeDirectory() + "/ps4-pkg-tool.exe", b.empty() ? std::string() : b + "/../../bin/ps4-pkg-tool"})
+      for (const std::string& c : {exeDirectory() + "/orbis.exe", exeDirectory() + "/orbis", exeDirectory() + "/ps4-pkg-tool", exeDirectory() + "/ps4-pkg-tool.exe", b.empty() ? std::string() : b + "/../../bin/ps4-pkg-tool"})
         if (!c.empty() && fs::is_regular_file(c, ec)) { tool = c; break; }
     }
     if (const char* e = getenv("BB_PKG_TOOL")) if (toolArg.empty() && *e) tool = e;
@@ -290,7 +298,7 @@ int playerMain(int argc, char** argv) {
   printf("  %s (%s), version %s, %s\n", title.c_str(), titleId.c_str(), version.c_str(), game.generic_string().c_str());
 
   // ---- the game image: bb-prepare's code ----
-  step("prepare", "Building the game image (the same step the app runs on the phone)");
+  step("prepare", "Building the game image (the same step the app runs on the console)");
   auto tp = clk::now();
   fs::path data = work / "data";
   if (runPrepare(game.generic_string(), data.generic_string(), err, work / "prepare.err") != 0) {
@@ -318,7 +326,17 @@ int playerMain(int argc, char** argv) {
   step("analyse", "Analysing and recompiling the game's code (a few minutes; the memory plan below fits your RAM)");
   const auto tc = clk::now();
   std::vector<std::string> args = {"bb-recomp", "--boot", boot.string(), "--elf", elf.string(), "--prx-dir", (game / "sce_module").string(),
-                                   "--so", "libbbaot.so", "--stats", (work / "compile.txt").string(), "-O1"};
+                                   "--so", "libbbaot.so", "--stats", (work / "compile.txt").string(),
+                                   profile == "compatible" ? "-O1" : "-O2"};
+  // Preserve the Android ELF ABI expected by the native Linux runtime's compatibility shim.
+  // Never assume SVE/SVE2/SME availability on the handheld.
+  if (profile != "compatible") {
+    args.insert(args.end(), {"--cpu", "cortex-a715", "--features",
+      "+v8.2a,+lse,+crc,+fp-armv8,+neon,-sve,-sve2,-sme,-sme2",
+      "--host", "armv8.4"});
+  }
+  printf("  AOT profile: %s\n", profile.c_str());
+
   if (!jobs.empty()) { args.push_back("--jobs"); args.push_back(jobs); }
   if (!memFraction.empty()) { args.push_back("--mem-fraction"); args.push_back(memFraction); }
   if (!extraArg.empty()) {  // the compile runs inside the work folder: an absolute path, checked now
@@ -388,23 +406,28 @@ int playerMain(int argc, char** argv) {
   { const std::string e = writeAotJson(jsonOut.string(), meta, so, imageSize, catalogHashHex); if (!e.empty()) { cleanup(); die(e); } }
   {
     std::ofstream o(out / "bb-recomp.log", std::ios::binary);
-    o << "bb-recomp " << BBR_TOOL_VERSION << " (LLVM " << LLVM_VERSION_STRING << "), " << isoNow() << "\n" << stats;
+    o << "bb-recomp " << BBR_TOOL_VERSION << " (LLVM " << LLVM_VERSION_STRING << "), " << isoNow() << "\n"
+      << "AOT profile: " << profile << "\n" << stats;
+  }
+  {
+    std::ofstream o(aotDir / "rp6-profile.txt", std::ios::binary);
+    o << profile << "\n";
   }
   if (fromPkgs) {
     std::ofstream o(out / "README.txt", std::ios::binary);
-    o << "Bloodborne for Android: the game folder, ready for the app\n"
+    o << "BB4Armada: game folder for your console\n"
          "==========================================================\n\n"
          "What is in here\n"
          "  " << game.filename().string() << "/    Bloodborne " << version << " (" << title << "), unpacked from your PKG files, in the layout the app expects\n"
-         "  " << game.filename().string() << "/aot/libbbaot.so and libbbaot.json   the game's code compiled for your phone (the native CPU)\n\n"
+         "  " << game.filename().string() << "/aot/libbbaot.so and libbbaot.json   the game's code compiled for your console (the native CPU)\n\n"
          "What to do\n"
-         "  1. Copy the folder \"" << game.filename().string() << "\" to your phone's storage (internal storage or an SD card), for example into Download.\n"
+         "  1. Copy the folder \"" << game.filename().string() << "\" to your console's storage (internal storage or an SD card), for example into Download.\n"
          "     (Copying this whole folder, with this README, works too: the app finds the game folder inside.)\n"
-         "  2. In the Bloodborne app, choose that folder as the game folder (Menu > Game folder).\n"
-         "  3. The app copies aot/libbbaot.so into its own files and imports it by itself when the game starts (Menu > Native CPU shows the state).\n"
-         "     It only copies again when the files change. Restart the game if it was already running.\n"
-         "     (Game already installed on the phone? Copy only the \"aot\" folder, next to eboot.bin in the game folder there.)\n"
-         "  Importing aot/libbbaot.so and aot/libbbaot.json by hand (Menu > Native CPU > Import) also works.\n\n"
+         "  2. Use that folder with BB4Armada-Core on ArmadaOS.\n"
+         "  3. Keep the aot folder next to eboot.bin in the game directory.\n"
+         "     Restart the game if it was already running.\n"
+         "     (Game already installed on the console? Copy only the \"aot\" folder, next to eboot.bin in the game folder there.)\n"
+         "  Keep both AOT files together.\n\n"
          "These files are made from your own game and are for you only: do not share or upload them.\n"
          "Made by bb-recomp " << BBR_TOOL_VERSION << " on " << isoNow() << ".\n";
   }
@@ -412,14 +435,14 @@ int playerMain(int argc, char** argv) {
   printf("\nDone in %s (compile %s).\n\n", fmtTime(since(t0)).c_str(), fmtTime(compileSecs).c_str());
   if (fromPkgs) {
     printf("  %s\n  %s  (%.1f MB)\n\n", game.generic_string().c_str(), soOut.generic_string().c_str(), so.size / 1048576.0);
-    printf("Copy the folder \"%s\" to your phone's storage and choose it as the game folder in the app (Menu > Game folder).\n"
-           "The app imports the native code (aot/libbbaot.so) by itself; restart the game if it was already running.\n"
-           "(Game already installed on the phone? Copy only the aot folder, next to eboot.bin.)\n"
+    printf("Copy the folder \"%s\" to your console's storage and use it with BB4Armada-Core.\n"
+           "Restart the game if it was already running.\n"
+           "(Game already installed on the console? Copy only the aot folder, next to eboot.bin.)\n"
            "These files are derived from your game: do not share them.\n", game.filename().string().c_str());
     if (g_machine) printf("@@DONE %s\n", game.generic_string().c_str());
   } else {
     printf("  %s  (%.1f MB)\n  %s\n\n", soOut.generic_string().c_str(), so.size / 1048576.0, jsonOut.generic_string().c_str());
-    printf("Copy the aot folder next to eboot.bin in your game folder on the phone; the app imports it by itself when you choose the game folder\n"
+    printf("Copy the aot folder next to eboot.bin in your game folder on the console; the app imports it by itself when you choose the game folder\n"
            "(Menu > Game folder). Restart the game if it was already running.\n"
            "Importing both files by hand (Menu > Native CPU (recompiled) > Import) also works. These files are derived from your game: do not share them.\n");
     if (g_machine) printf("@@DONE %s\n", out.generic_string().c_str());
