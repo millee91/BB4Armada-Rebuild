@@ -9,7 +9,7 @@ namespace llvm { class Module; class TargetMachine; class raw_pwrite_stream; }
 
 struct TargetSpec {
   bool aarch64 = true;           // false: x86-64 host (ASM test runner, PC-side checks)
-  int opt = 1;                   // 0, 1 or 2
+  int opt = 1;                   // 0, 1, 2 or 3 (experimental aggressive machine code)
   std::string cpu, features;     // empty: defaults (aarch64: generic + v8.2a + LSE; x86-64: the host's)
 };
 
