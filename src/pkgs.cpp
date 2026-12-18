@@ -83,6 +83,7 @@ bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& stagin
   static const std::regex progress("Progress-bytes: (\\d+) (\\d+)");
   std::vector<std::string> tail;
   bool spaceChecked = false, tooBig = false;
+  bool orbisLicenseSlot2Warning = false, orbisOneSkipSummary = false, orbisUnexpectedDiagnostic = false;
   std::string runErr;
   std::vector<std::string> command = useOrbis ? std::vector<std::string>{tool, "extract", pkg.path, "--output", utf8(staging)} : std::vector<std::string>{tool, pkg.path, utf8(staging)};
   int code = runProcess(command, [&](const std::string& line) {
@@ -100,12 +101,34 @@ bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& stagin
       bbrProgress(done, total);
       return;
     }
+    if (useOrbis) {
+      // A retail PKG can contain sce_sys/license.info encrypted with a key slot
+      // unavailable to this host tool. Orbis extracts the rest of the game, then
+      // exits 3 because that one metadata file was skipped. Accept only this
+      // exact, verifiable case; any other warning/error or skipped-entry count
+      // remains a hard failure.
+      if (line == "warning: skipped sce_sys/license.info: no decryption key for slot 2")
+        orbisLicenseSlot2Warning = true;
+      static const std::regex oneSkipped(R"(^Incomplete: ([1-9][0-9]*) files extracted; 1 entries skipped\.$)");
+      std::smatch summary;
+      if (std::regex_match(line, summary, oneSkipped))
+        orbisOneSkipSummary = std::stoull(summary[1]) > 0;
+      const std::string low = lower(line);
+      if ((low.rfind("warning:", 0) == 0 && line != "warning: skipped sce_sys/license.info: no decryption key for slot 2")
+          || low.rfind("error:", 0) == 0 || low.rfind("fatal:", 0) == 0
+          || low.find(" failed") != std::string::npos || low.find(" error") != std::string::npos)
+        orbisUnexpectedDiagnostic = true;
+    }
     if (!line.empty()) { if (tail.size() >= 12) tail.erase(tail.begin()); tail.push_back(line); log(line); }
   }, [&] { return tooBig || (cancel && cancel()); }, runErr);
   if (tooBig) return false;
   if (cancel && cancel()) { err = "Cancelled"; return false; }
   if (code == -1) { err = "Can't run the PKG tool: " + runErr; return false; }
   if (code != 0) {
+    if (useOrbis && code == 3 && orbisLicenseSlot2Warning && orbisOneSkipSummary && !orbisUnexpectedDiagnostic) {
+      log("Orbis skipped only encrypted sce_sys/license.info (slot 2); continuing with the extracted game files.");
+      return true;
+    }
     std::string all; for (auto& l : tail) all += l + "\n";
     if (all.find("file size is different") != std::string::npos || all.find("bigger than pkg size") != std::string::npos)
       err = label + " is damaged or incomplete";
