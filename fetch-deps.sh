@@ -26,6 +26,14 @@ if [[ ! -x $llvm/bin/clang ]]; then
     (cd "$deps/llvm/x" && zstd -d --long=31 -c "$f" | nice -n 19 tar -x)
 fi
 [[ -f $deps/llvm/LICENSE.TXT ]] || curl -fL -o "$deps/llvm/LICENSE.TXT" "https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-$LLVM_VER/llvm/LICENSE.TXT"
+if [[ ${1:-} == --windows-only ]]; then
+    # Windows cross-build uses these source archives, not the Linux sysroot.
+    mkdir -p "$deps/deps/src1"
+    [[ -f $deps/deps/dl/zlib-1.3.1.tar.xz ]] || curl -fL -o "$deps/deps/dl/zlib-1.3.1.tar.xz" https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.xz
+    [[ -d $deps/deps/src1/zlib-1.3.1 ]] || tar -xf "$deps/deps/dl/zlib-1.3.1.tar.xz" -C "$deps/deps/src1"
+    [[ -f $deps/sdl/dl/SDL3-$SDL_VER.tar.gz ]] || curl -fL -o "$deps/sdl/dl/SDL3-$SDL_VER.tar.gz" "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VER/SDL3-$SDL_VER.tar.gz"
+    [[ -d $deps/sdl/src/SDL3-$SDL_VER ]] || tar -xf "$deps/sdl/dl/SDL3-$SDL_VER.tar.gz" -C "$deps/sdl/src"
+else
 [[ -f $sysroot/usr/include/GL/glx.h && -d $sysroot/usr/include/fribidi ]] || nice -n 19 python3 fetch-sysroot.py "$sysroot"
 
 if [[ ! -f $prefix/lib/libz.a ]]; then
@@ -69,6 +77,7 @@ H
         -DCMAKE_INSTALL_PREFIX="$deps/sdl/prefix-linux" >/dev/null
     nice -n 19 cmake --build "$deps/sdl/build-linux" -j "$J" >"$deps/sdl/build-linux.log" 2>&1 || { tail -20 "$deps/sdl/build-linux.log" >&2; exit 1; }
     cmake --install "$deps/sdl/build-linux" >/dev/null
+fi
 fi
 if ! ls "$deps"/imgui/imgui-*/imgui.cpp >/dev/null 2>&1; then
     [[ -f $deps/imgui/dl/imgui.tar.gz ]] || curl -fL -o "$deps/imgui/dl/imgui.tar.gz" "https://github.com/ocornut/imgui/archive/$IMGUI_COMMIT.tar.gz"

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Builds the Windows release of the Bloodborne Android Rebuild Tool on Linux, cross-compiled with llvm-mingw: out/dist/bb-recomp-windows-x86_64.zip
+# Builds the Windows release of the Bloodborne Android Rebuild Tool on Linux, cross-compiled with llvm-mingw: out/dist/BB4Armada-Rebuild-windows-x86_64.zip
 #   ./package-windows.sh [--test <PKG folder>]
 #
+# BB4Armada-Rebuild is a modified version of the upstream tool.
 # bb-recomp.exe is one static program (window and command line: Dear ImGui + SDL3, FEXCore's front end, LLVM 23 with the X86 and AArch64
-# code generators and LLD built from source for mingw), next to ps4-pkg-tool.exe and share/bb-recomp (the AArch64 x87 helper object and the
+# code generators and LLD built from source for mingw), next to Orbis CLI and share/bb-recomp (the AArch64 x87 helper object and the
 # link stubs). It needs Windows 10 (1903 or newer) or 11, 64-bit, and nothing else: no LLVM, no Visual C++ runtime. Everything is built at nice 19
 # with 22 jobs. Needs: cmake, ninja, curl, tar, xz, zstd, python3; the LLVM tarball of fetch-deps.sh (its llvm-tblgen builds the cross LLVM);
 # the Android NDK r29 for the helper object (see package.sh). Needs network the first time (llvm-mingw, the LLVM sources, SDL3, ...).
@@ -21,13 +22,14 @@ while (( $# )); do
 done
 J=${BB_JOBS:-22}
 run() { nice -n 19 "$@"; }
-VERSION=${BB_RECOMP_VERSION:-1.3.0}
+VERSION=${BB_RECOMP_VERSION:-1.3.0-bb4armada.1}
 LLVM_VER=${BB_LLVM_VERSION:-23.1.3}
 MINGW_TAG=${BB_LLVM_MINGW_TAG:-20261020}
 deps=${BB_RECOMP_DEPS:-$root/.local-deps}
 tc=$root/windows/toolchain-mingw-x86_64.cmake
 
-./fetch-deps.sh >/dev/null    # the LLVM tarball (native llvm-tblgen), the SDL3 sources and ImGui
+mkdir -p out
+./fetch-deps.sh --windows-only >/dev/null    # the LLVM tarball (native llvm-tblgen), the SDL3 sources and ImGui
 llvm_native=$deps/llvm/x/LLVM-$LLVM_VER-Linux-X64
 imgui=$(ls -d "$deps"/imgui/imgui-* | head -n 1)
 
@@ -87,7 +89,6 @@ run cmake -S . -B out/recomp-win -G Ninja "${fexargs[@]}" -DBB_RECOMP_BUNDLED=ON
     -DBB_RECOMP_LLVM_DIR="$lb/lib/cmake/llvm" -DBB_RECOMP_DEPS_PREFIX="$zp" -DBB_RECOMP_SDL_PREFIX="$sp" -DBB_RECOMP_IMGUI_DIR="$imgui" -DBB_RECOMP_MIMALLOC_DIR="$mi" \
     "-DBB_RECOMP_LLD_INCLUDE=$src/lld/include;$lb/tools/lld/include" -DBB_RECOMP_JOBS="$J" > out/recomp-win-cfg.log 2>&1 || { tail -20 out/recomp-win-cfg.log; exit 1; }
 run cmake --build out/recomp-win -j "$J"
-BB_MINGW_ROOT=$mingw BB_MINGW_ZLIB_PREFIX=$zp shared/pkg-tool/build_pkg_tool.sh windows
 
 # 5. the folder and the zip
 ndk=${BB_NDK:-$root/.local-deps/android/ndk/android-ndk-r29}
@@ -95,7 +96,7 @@ ndk=${BB_NDK:-$root/.local-deps/android/ndk/android-ndk-r29}
 [[ -d $ndk ]] || { echo "No Android NDK r29 (set BB_NDK, or run ./fetch-ndk.sh)" >&2; exit 1; }
 nbin=$ndk/toolchains/llvm/prebuilt/linux-x86_64
 builtins=$(ls "$nbin"/lib/clang/*/lib/linux/libclang_rt.builtins-aarch64-android.a | head -n 1)
-name=Bloodborne-Android-Rebuild-Tool
+name=BB4Armada-Rebuild
 d=out/dist/$name-windows-x86_64
 rm -rf "$d"; mkdir -p "$d/share/bb-recomp" "$d/licenses"
 run "$nbin/bin/clang" --target=aarch64-linux-android30 -O2 -fPIC -fvisibility=hidden -fno-stack-protector -ffp-contract=off -c helpers/bbr_x87_all.c -o "$d/share/bb-recomp/helpers-aarch64.o"
@@ -113,7 +114,6 @@ for n in sorted(f for f in os.listdir(d) if f.endswith(".txt")):
 print("%016x" % h)
 PY
 "$mingw/bin/llvm-strip" -o "$d/bb-recomp.exe" out/recomp-win/bb-recomp.exe
-cp out/windows/pkg-tool/ps4-pkg-tool.exe "$d/"
 fex=$(sed -n 's/^FEX_SOURCE_DIR:PATH=//p' out/recomp-win/CMakeCache.txt)
 [[ -f $fex/LICENSE ]] || fex=$(sed -n 's/^FEX_GIT_DIR:PATH=//p' out/recomp-win/CMakeCache.txt)
 [[ -f $fex/LICENSE ]] || fex=$root/out/recomp-fex   # the tree fetch-fex.sh prepared
@@ -123,20 +123,41 @@ cp helpers/NOTICE "$d/licenses/x87-helpers-NOTICE.txt"
 cp LICENSE "$d/licenses/GPL-3.0.txt"
 cp NOTICES "$d/licenses/NOTICES.txt"
 cp ADDITIONAL_TERMS.md "$d/licenses/ADDITIONAL_TERMS.md"
-cp shared/pkg-tool/NOTICE "$d/licenses/ps4-pkg-tool-NOTICE.txt"
-cp docs/NATIVE_CPU.md "$d/NATIVE_CPU.md" 2>/dev/null || true
+# Bundle the original Orbis CLI release, verified against GitHub's published digest.
+orbis_tag=v0.6.0
+orbis_zip="$deps/orbis/orbis-cli-win.zip"
+mkdir -p "$deps/orbis" "$d/licenses/orbis"
+curl -fL --retry 3 -o "$orbis_zip" "https://github.com/Antti/orbis/releases/download/$orbis_tag/orbis-cli-0.6.0-x86_64-pc-windows-msvc.zip"
+echo "9cc8f9e420a262b62a30f68ad5c5220b2641392ad81cd60c3beb1cbc59b075d0  $orbis_zip" | sha256sum -c -
+python3 - "$orbis_zip" "$d/orbis.exe" "$d/licenses/orbis" <<'PYORBIS'
+import pathlib, sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as archive:
+    entries = [n for n in archive.namelist() if pathlib.PurePosixPath(n).name.lower() == "orbis.exe"]
+    if len(entries) != 1:
+        raise SystemExit("Expected exactly one Orbis executable")
+    pathlib.Path(sys.argv[2]).write_bytes(archive.read(entries[0]))
+    for index, name in enumerate(archive.namelist()):
+        file = pathlib.PurePosixPath(name).name
+        if not name.endswith("/") and file.upper().startswith(("LICENSE", "NOTICE", "COPYING")):
+            pathlib.Path(sys.argv[3], f"archive-{index}-{file}").write_bytes(archive.read(name))
+PYORBIS
+for license in LICENSE-MIT LICENSE-APACHE; do
+    curl -fLsS "https://raw.githubusercontent.com/Antti/orbis/$orbis_tag/$license" -o "$d/licenses/orbis/$license"
+done
+printf '%s\n' 'Orbis CLI v0.6.0 (Antti/orbis), MIT OR Apache-2.0.' 'Source: https://github.com/Antti/orbis/tree/v0.6.0' > "$d/licenses/orbis/NOTICE.txt"
+cp docs/NATIVE_CPU.md "$d/NATIVE_CPU-upstream.md" 2>/dev/null || true
 cat > "$d/README.txt" <<'README'
-Bloodborne Android Rebuild Tool
-===============================
-Double-click bb-recomp.exe. Choose the folder with your Bloodborne PKG files (the base game and the 1.09 update), choose an output folder,
-press Build. When it says Done, copy the game folder it made to your phone and choose it as the game folder in the Bloodborne app.
-Full guide: NATIVE_CPU.md.
-
-Windows 10 (1903 or newer) or 11, 64-bit. About 8 GB of RAM and enough free disk space for the unpacked game. Windows may warn that the program
-is unknown (it is not signed): More info, then Run anyway. Command line: bb-recomp.exe --pkgs <folder> --out <folder>.
-Free software (GPL-3.0-or-later): if you paid for this, you were scammed. The files it makes come from your own game and are for you only.
+BB4Armada-Rebuild
+================
+Unofficial modified Windows tool, based on the GPL-3.0-or-later upstream project by ducvd89.
+This package contains tooling only; use your own lawfully obtained inputs. No game files or
+game-derived libraries are distributed. Results and logs are local to the user's computer.
+Target device: Linux ARM64 / ArmadaOS console. The GUI offers Compatible and RP6 Optimized profiles.
+Upstream: https://github.com/ducvd89/Bloodborne-android-rebuild-tool
+Modified source: https://github.com/millee91/BB4Armada-Rebuild
+See licenses/ for upstream terms and third-party notices. This is free software.
 README
-python3 - "$d" "out/dist/bb-recomp-windows-x86_64.zip" <<'PY'
+python3 - "$d" "out/dist/BB4Armada-Rebuild-windows-x86_64.zip" <<'PY'
 import os, sys, zipfile
 d, z = sys.argv[1], sys.argv[2]
 base = os.path.basename(d)
@@ -145,13 +166,13 @@ with zipfile.ZipFile(z, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as f:
         for n in sorted(files):
             p = os.path.join(root, n); f.write(p, os.path.join(base, os.path.relpath(p, d)))
 PY
-(cd out/dist && sha256sum bb-recomp-windows-x86_64.zip > bb-recomp-windows-x86_64.zip.sha256)  # the release uploads it next to the zip
-ls -l out/dist/bb-recomp-windows-x86_64.zip
+(cd out/dist && sha256sum BB4Armada-Rebuild-windows-x86_64.zip > BB4Armada-Rebuild-windows-x86_64.zip.sha256)  # the release uploads it next to the zip
+ls -l out/dist/BB4Armada-Rebuild-windows-x86_64.zip
 
 if [[ -n $test_pkgs ]] && command -v wine >/dev/null; then
     t=$(mktemp -d /tmp/bb-recomp-win.XXXXXX)
     echo "Wine test in $t"
-    ( cd "$t" && unzip -q "$root/out/dist/bb-recomp-windows-x86_64.zip" && WINEPREFIX=$t/prefix WINEDEBUG=-all nice -n 19 wine "$name-windows-x86_64/bb-recomp.exe" \
+    ( cd "$t" && unzip -q "$root/out/dist/BB4Armada-Rebuild-windows-x86_64.zip" && WINEPREFIX=$t/prefix WINEDEBUG=-all nice -n 19 wine "$name-windows-x86_64/bb-recomp.exe" \
         --pkgs "Z:$test_pkgs" --out "Z:$t/out" ) 2>&1 | grep -v "MESA\|pci id" | tail -n 25
     ls -l "$t"/out/*/aot/ 2>/dev/null || true
 fi

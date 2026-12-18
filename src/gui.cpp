@@ -211,7 +211,8 @@ void aboutWindow() {
   ImGui::SetNextWindowSize(ImVec2(ImGui::GetMainViewport()->Size.x * 0.86f, ImGui::GetMainViewport()->Size.y * 0.84f), ImGuiCond_Appearing);
   if (ImGui::BeginPopupModal("About", &g_aboutOpen, ImGuiWindowFlags_NoSavedSettings)) {
     ImGui::TextColored(ImVec4(0.776f, 0.678f, 0.463f, 1.f), "%s", kTitle);
-    ImGui::TextWrapped("Version %s, (c) ducvd89, GPL-3.0-or-later.", BBR_VERSION_TEXT);
+    ImGui::TextWrapped("BB4Armada modified version %s. Original (c) ducvd89, GPL-3.0-or-later.", BBR_VERSION_TEXT);
+    ImGui::TextWrapped("Original upstream: https://github.com/ducvd89/Bloodborne-android-rebuild-tool");
     ImGui::TextWrapped("This is free software: if you paid for this, you were scammed.");
     ImGui::TextWrapped("Additional terms (GNU GPL section 7: attribution, marked modifications, no rights to the name) apply to the project's own code: see ADDITIONAL_TERMS.md in the source repository, and below.");
     ImGui::TextWrapped("Source code and downloads:");
