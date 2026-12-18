@@ -123,6 +123,12 @@ cp helpers/NOTICE "$d/licenses/x87-helpers-NOTICE.txt"
 cp LICENSE "$d/licenses/GPL-3.0.txt"
 cp NOTICES "$d/licenses/NOTICES.txt"
 cp ADDITIONAL_TERMS.md "$d/licenses/ADDITIONAL_TERMS.md"
+# Preserve full original notices from statically linked dependency trees,
+# including FEX's fetched submodules and the NDK / MinGW runtime components.
+python3 "$root/collect-notices.py" "$d/licenses/source-trees" \
+    "fex=$fex" "llvm=$src" "zlib=$deps/deps/src1/zlib-1.3.1" \
+    "sdl=$deps/sdl/src/SDL3-${BB_SDL_VERSION:-3.4.18}" "imgui=$imgui" \
+    "mimalloc=$mi" "mingw=$mingw" "ndk=$ndk"
 # Bundle the original Orbis CLI release, verified against GitHub's published digest.
 orbis_tag=v0.6.0
 orbis_zip="$deps/orbis/orbis-cli-win.zip"
