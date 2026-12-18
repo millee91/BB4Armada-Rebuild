@@ -77,16 +77,21 @@ uint64_t treeBytes(const fs::path& dir) {
 }
 
 // Runs ps4-pkg-tool PKG STAGING and relays its "Progress-bytes: done total" lines (PkgInstaller.runTool).
-bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& staging, const std::string& label, std::string& err,
-             const std::function<void(const std::string&)>& log, const std::function<bool()>& cancel) {
+bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& staging, const fs::path& extractLogPath,
+             const std::string& label, std::string& err, const std::function<void(const std::string&)>& log,
+             const std::function<bool()>& cancel) {
   const bool useOrbis = lower(fs::path(tool).filename().string()).find("orbis") != std::string::npos;
   static const std::regex progress("Progress-bytes: (\\d+) (\\d+)");
-  std::vector<std::string> tail;
+  std::vector<std::string> tail, output;
   bool spaceChecked = false, tooBig = false;
-  bool orbisLicenseSlot2Warning = false, orbisOneSkipSummary = false, orbisUnexpectedDiagnostic = false;
   std::string runErr;
+  std::ofstream extractLog(extractLogPath, std::ios::binary | std::ios::app);
+  if (!extractLog) { err = "Cannot create extraction log: " + utf8(extractLogPath); return false; }
+  extractLog << "\n=== " << label << " ===\n" << std::flush;
   std::vector<std::string> command = useOrbis ? std::vector<std::string>{tool, "extract", pkg.path, "--output", utf8(staging)} : std::vector<std::string>{tool, pkg.path, utf8(staging)};
   int code = runProcess(command, [&](const std::string& line) {
+    extractLog << line << "\n";
+    extractLog.flush();
     std::smatch m;
     if (std::regex_match(line, m, progress)) {
       uint64_t done = std::stoull(m[1]), total = std::stoull(m[2]);
@@ -101,38 +106,56 @@ bool runTool(const std::string& tool, const PkgInfo& pkg, const fs::path& stagin
       bbrProgress(done, total);
       return;
     }
-    if (useOrbis) {
-      // A retail PKG can contain sce_sys/license.info encrypted with a key slot
-      // unavailable to this host tool. Orbis extracts the rest of the game, then
-      // exits 3 because that one metadata file was skipped. Accept only this
-      // exact, verifiable case; any other warning/error or skipped-entry count
-      // remains a hard failure.
-      if (line == "warning: skipped sce_sys/license.info: no decryption key for slot 2")
-        orbisLicenseSlot2Warning = true;
-      static const std::regex oneSkipped(R"(^Incomplete: ([1-9][0-9]*) files extracted; 1 entries skipped\.$)");
-      std::smatch summary;
-      if (std::regex_match(line, summary, oneSkipped))
-        orbisOneSkipSummary = std::stoull(summary[1]) > 0;
-      const std::string low = lower(line);
-      if ((low.rfind("warning:", 0) == 0 && line != "warning: skipped sce_sys/license.info: no decryption key for slot 2")
-          || low.rfind("error:", 0) == 0 || low.rfind("fatal:", 0) == 0
-          || low.find(" failed") != std::string::npos || low.find(" error") != std::string::npos)
-        orbisUnexpectedDiagnostic = true;
+    output.push_back(line);
+    if (!line.empty()) {
+      if (tail.size() >= 12) tail.erase(tail.begin());
+      tail.push_back(line);
+      log(line);
     }
-    if (!line.empty()) { if (tail.size() >= 12) tail.erase(tail.begin()); tail.push_back(line); log(line); }
   }, [&] { return tooBig || (cancel && cancel()); }, runErr);
+  if (useOrbis) extractLog << "Orbis exit code: " << code << "\n" << std::flush;
   if (tooBig) return false;
   if (cancel && cancel()) { err = "Cancelled"; return false; }
-  if (code == -1) { err = "Can't run the PKG tool: " + runErr; return false; }
-  if (code != 0) {
-    if (useOrbis && code == 3 && orbisLicenseSlot2Warning && orbisOneSkipSummary && !orbisUnexpectedDiagnostic) {
-      log("Orbis skipped only encrypted sce_sys/license.info (slot 2); continuing with the extracted game files.");
+  if (code == -1) { err = "Can't run Orbis: " + runErr + ". Full output: " + utf8(extractLogPath); return false; }
+  if (useOrbis && code == 3) {
+    static const std::regex skippedEntry(R"((?:skipp(?:ed|ing)|fail(?:ed|ure)?|missing|error).*?(sce_sys[/\\][^[:space:]:"',;]+))", std::regex::icase);
+    static const std::regex skippedCount(R"(\b1\s+entr(?:y|ies)\s+skipped\b)", std::regex::icase);
+    static const std::regex extractedCount(R"(\b[0-9]+\s+files?\s+extracted\b)", std::regex::icase);
+    bool licenseSkipped = false, oneSkipped = false, extracted = false, unexpectedSkip = false;
+    for (const auto& line : output) {
+      std::smatch m;
+      if (std::regex_search(line, skippedCount)) oneSkipped = true;
+      if (std::regex_search(line, extractedCount)) extracted = true;
+      if (std::regex_search(line, m, skippedEntry)) {
+        const std::string path = lower(m[1].str());
+        if (path == "sce_sys/license.info" || path == "sce_sys\\license.info") licenseSkipped = true;
+        else unexpectedSkip = true;
+      }
+      if (lower(line).find("entries skipped") != std::string::npos && !std::regex_search(line, skippedCount)) unexpectedSkip = true;
+    }
+    std::error_code ec;
+    const bool hasEboot = fs::is_regular_file(staging / "eboot.bin", ec);
+    const bool hasParam = fs::is_regular_file(staging / "sce_sys" / "param.sfo", ec);
+    const bool hasLibc = fs::is_regular_file(staging / "sce_module" / "libc.prx", ec);
+    const bool hasFios = fs::is_regular_file(staging / "sce_module" / "libSceFios2.prx", ec);
+    const bool essentials = pkg.category == "gp" || (hasEboot && hasParam && hasLibc && hasFios);
+    extractLog << "Exit-3 checks: license-only-skip=" << licenseSkipped
+               << ", one-skipped-entry=" << oneSkipped
+               << ", extraction-summary-found=" << extracted
+               << ", unexpected-skips=" << unexpectedSkip
+               << ", required-files(eBOOT,param.sfo,libc.prx,libSceFios2.prx)="
+               << hasEboot << "," << hasParam << "," << hasLibc << "," << hasFios << "\n" << std::flush;
+    if (licenseSkipped && oneSkipped && extracted && !unexpectedSkip && essentials) {
+      log(label + ": Orbis exit 3 accepted: only sce_sys/license.info was skipped; required files verified.");
       return true;
     }
+    log(label + ": Orbis exit 3 rejected: other skipped entries or missing required files.");
+  }
+  if (code != 0) {
     std::string all; for (auto& l : tail) all += l + "\n";
     if (all.find("file size is different") != std::string::npos || all.find("bigger than pkg size") != std::string::npos)
       err = label + " is damaged or incomplete";
-    else err = label + ": " + (useOrbis ? "Orbis extraction failed (exit " + std::to_string(code) + "): " + all : std::string(kEncrypted));
+    else err = label + ": " + (useOrbis ? "Orbis extraction failed (exit " + std::to_string(code) + "): " + all + "Full output: " + utf8(extractLogPath) : std::string(kEncrypted));
     return false;
   }
   return true;
@@ -283,6 +306,8 @@ bool installPkgs(const PkgSet& set, const std::string& tool, const std::string& 
   fs::create_directories(parent, ec);
   uint64_t need = set.base.size + GiB;
   { auto sp = fs::space(parent, ec); if (!ec && sp.available < need) { err = "Not enough free space in the output folder: " + gigabytes(need) + " needed, " + gigabytes(sp.available) + " available"; return false; } }
+  const fs::path extractLogPath = parent / "orbis-extract.log";
+  { std::ofstream extractLog(extractLogPath, std::ios::binary | std::ios::trunc); if (extractLog) extractLog << "Orbis extraction log\nOutput folder: " << utf8(parent) << "\n"; }
   auto cleanup = [&] { std::error_code e2; fs::remove_all(staging, e2); };
   try {
     std::vector<const PkgInfo*> order = {&set.base};
@@ -293,7 +318,7 @@ bool installPkgs(const PkgSet& set, const std::string& tool, const std::string& 
       cleanup(); fs::create_directories(staging, ec);
       bbrStage("extract", (std::string(i == 0 ? "Extracting the game: " : "Extracting the update: ") + p.file).c_str());
       log("Extracting " + p.file + " (" + (p.category == "gd" ? "base game" : "update") + ", version " + p.appVer + ")");
-      if (!runTool(tool, p, staging, label, err, log, cancel)) { cleanup(); std::error_code e2; if (i == 0) fs::remove_all(game, e2); return false; }
+      if (!runTool(tool, p, staging, extractLogPath, label, err, log, cancel)) { cleanup(); std::error_code e2; if (i == 0) fs::remove_all(game, e2); return false; }
       fs::path root;
       int dirs = 0;
       for (auto& e : fs::directory_iterator(staging, ec)) if (e.is_directory(ec) && !e.is_symlink(ec)) { root = e.path(); ++dirs; }
