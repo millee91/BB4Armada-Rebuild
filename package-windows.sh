@@ -171,6 +171,9 @@ Unofficial modified Windows tool, based on the GPL-3.0-or-later upstream project
 This package contains tooling only; use your own lawfully obtained inputs. No game files or
 game-derived libraries are distributed. Results and logs are local to the user's computer.
 Target device: Linux ARM64 / ArmadaOS console. The GUI offers Compatible and RP6 Optimized profiles.
+Windows requirement: install the current Microsoft Visual C++ 2015–2022 Redistributable (x64) from
+https://aka.ms/vs/17/release/vc_redist.x64.exe before first launch; Orbis CLI depends on VCRUNTIME140.dll.
+Microsoft's runtime is not bundled. This link is Microsoft-controlled.
 Upstream: https://github.com/ducvd89/Bloodborne-android-rebuild-tool
 Modified source: https://github.com/millee91/BB4Armada-Rebuild
 See licenses/ for upstream terms and third-party notices. This is free software.
