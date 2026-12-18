@@ -21,6 +21,7 @@
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -122,8 +123,28 @@ void startBuild() {
   const std::string pkgs = g_gameMode ? g_game : g_pkgs, out = g_out, flag = g_gameMode ? "--game" : "--pkgs";
   const std::string profile = kProfileIds[g_profile];
   g.worker = std::thread([pkgs, out, flag, profile] {
+    // Keep diagnostics even if the worker fails before writing its own summary.
+    // The local GUI log is separate from the compiler's bb-recomp.log.
+    std::error_code logEc;
+    const fs::path logDir = fs::absolute(fs::path(out), logEc);
+    if (!logEc) fs::create_directories(logDir, logEc);
+    const fs::path logPath = logDir / "bb-recomp-gui.log";
+    std::ofstream fileLog;
+    if (!logEc) fileLog.open(logPath, std::ios::binary | std::ios::out | std::ios::trunc);
+    if (fileLog) addLog("Diagnostic log: " + logPath.string());
+    else addLog("Warning: cannot open diagnostic log; output is available in this window.");
+    auto capture = [&](const std::string& line) {
+      if (fileLog.is_open() && fileLog) {
+        fileLog << line << '\n' << std::flush;
+        if (!fileLog) addLog("Warning: writing the diagnostic log failed.");
+      }
+      onLine(line);
+    };
     std::string err;
-    int code = runProcess({selfPath(), flag, pkgs, "--out", out, "--machine", "--profile", profile}, onLine, [] { return g.cancel.load(); }, err, true);
+    int code = runProcess({selfPath(), flag, pkgs, "--out", out, "--machine", "--profile", profile}, capture, [] { return g.cancel.load(); }, err, true);
+    capture("Process exit code: " + std::to_string(code));
+    if (!err.empty()) capture("Process error: " + err);
+    if (g.cancel) capture("Build cancelled.");
     std::lock_guard<std::mutex> l(g.mu);
     g.running = false; g.finished = true;
     if (g.cancel) { g.cancelled = true; g.failed = true; }
