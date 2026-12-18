@@ -44,6 +44,8 @@ for pkg in sorted(metadata["packages"], key=lambda p: (p["name"], p["version"]))
             paths.add(license_path)
     if pkg["name"].startswith("orbis-") and pkg["source"] is None:
         paths.update(repo.glob("LICENSE-*"))
+    if pair == ("number_prefix", "0.4.0") and not paths:
+        paths.add(pathlib.Path(__file__).with_name("number_prefix-0.4.0.LICENCE"))
     target_dir.mkdir(parents=True, exist_ok=True)
     for p in sorted(paths):
         shutil.copyfile(p, target_dir / p.name)
@@ -55,4 +57,9 @@ if found != selected:
 print("PACKAGE\tVERSION\tDECLARED LICENSE\tNOTICE FILES")
 for row in rows:
     print(row["name"],row["version"],row["license"],",".join(row["notices"]),sep="\t")
-print(f"Resolved {len(rows)} packages; missing/ambiguous declarations and notice texts require manual review.")
+# Exact expressions reviewed against the locked v0.6.0 Windows dependency graph.
+accepted = ["0BSD OR MIT OR Apache-2.0","MIT OR Apache-2.0","Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT","Apache-2.0 OR MIT","Unlicense OR MIT","MIT","MIT/Apache-2.0","MIT OR Zlib OR Apache-2.0","BSD-3-Clause","(MIT OR Apache-2.0) AND Unicode-3.0","Apache-2.0 WITH LLVM-exception","BSD-2-Clause OR Apache-2.0 OR MIT"]
+unreviewed = [r for r in rows if r["license"] not in accepted or not r["notices"]]
+if unreviewed:
+    raise SystemExit(f"Unreviewed license expression or missing notice: {unreviewed}")
+print(f"Resolved {len(rows)} packages; all have reviewed license expressions and notice files. Binary/toolchain review is separate.")
