@@ -131,6 +131,7 @@ python3 "$root/collect-notices.py" "$d/licenses/source-trees" \
     "mimalloc=$mi" "mingw=$mingw" "ndk=$ndk"
 # Bundle the original Orbis CLI release, verified against GitHub's published digest.
 orbis_tag=v0.6.0
+orbis_commit=13b95bb92d8635cae186de78a6041bce5192652e
 orbis_zip="$deps/orbis/orbis-cli-win.zip"
 mkdir -p "$deps/orbis" "$d/licenses/orbis"
 curl -fL --retry 3 -o "$orbis_zip" "https://github.com/Antti/orbis/releases/download/$orbis_tag/orbis-cli-0.6.0-x86_64-pc-windows-msvc.zip"
@@ -151,6 +152,17 @@ for license in LICENSE-MIT LICENSE-APACHE; do
     curl -fLsS "https://raw.githubusercontent.com/Antti/orbis/$orbis_tag/$license" -o "$d/licenses/orbis/$license"
 done
 printf '%s\n' 'Orbis CLI v0.6.0 (Antti/orbis), MIT OR Apache-2.0.' 'Source: https://github.com/Antti/orbis/tree/v0.6.0' > "$d/licenses/orbis/NOTICE.txt"
+# The upstream ZIP contains only Orbis's own licenses. Collect the versioned
+# transitive notices from the exact published source and Windows target graph.
+command -v cargo >/dev/null || { echo "Cargo is required to collect Orbis dependency license evidence" >&2; exit 1; }
+orbis_src="$deps/orbis/source-$orbis_tag"
+if [[ ! -d "$orbis_src/.git" ]]; then
+    git clone --quiet --single-branch --branch "$orbis_tag" https://github.com/Antti/orbis.git "$orbis_src"
+fi
+test "$(git -C "$orbis_src" rev-parse HEAD)" = "$orbis_commit"
+python3 "$root/audit-orbis-licenses.py" "$orbis_src" "$d/licenses/orbis/dependencies"
+cp "$orbis_src/Cargo.lock" "$d/licenses/orbis/Cargo.lock"
+printf '%s\n' "$orbis_commit" > "$d/licenses/orbis/source-commit.txt"
 cp docs/NATIVE_CPU.md "$d/NATIVE_CPU-upstream.md" 2>/dev/null || true
 cat > "$d/README.txt" <<'README'
 BB4Armada-Rebuild
