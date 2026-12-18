@@ -1,3 +1,18 @@
+# BB4Armada-Rebuild
+
+Public migration branch for the Windows-hosted tooling component.
+
+[Main project](https://github.com/millee91/BB4Armada) · [Core component](https://github.com/millee91/BB4Armada-Core)
+
+**Status:** Partial migration; not a verified public release. The existing GUI uses BB4Armada branding, Console terminology and two profile labels: Compatible (upstream) and RP6 Optimized (O2). Error handling and logging were reported working in the private test build; equivalence with this branch has not been established.
+
+The original GPL-3.0-or-later license and upstream notices apply. Separate dependencies retain their own licenses. Do not redistribute proprietary game data, keys, or game-derived binaries.
+
+## Upstream documentation (historical Android references)
+
+<details>
+<summary>Original upstream README for this branch</summary>
+
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Bloodborne Android Rebuild Tool
 
@@ -320,3 +335,6 @@ as in the Android app. See [NOTICES](NOTICES). Every file has an SPDX header.
 not a license condition; the license conditions are in ADDITIONAL_TERMS.md.)
 
 Not affiliated with Sony Interactive Entertainment or FromSoftware.
+
+
+</details>
