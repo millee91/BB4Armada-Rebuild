@@ -1,43 +1,29 @@
 # BB4Armada-Rebuild
 
-**Windows-hosted AOT recompilation toolkit for Bloodborne on ArmadaOS and Linux ARM64.**
+**Windows x86-64 AOT compilation tool for BB4Armada-Core on ArmadaOS and Linux ARM64.**
 
 [BB4Armada](https://github.com/millee91/BB4Armada) · [BB4Armada-Core](https://github.com/millee91/BB4Armada-Core) · [Upstream rebuild tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool)
 
-> **Status:** The public fork includes modified Windows packaging, BB4Armada branding, Orbis CLI packaging, Compatible and RP6 Optimized profiles and local GUI diagnostic logs. The public Windows build has not yet been validated.
+## Download
 
-## What this project does
+The Windows tool is included in the [latest BB4Armada release](https://github.com/millee91/BB4Armada/releases/latest) as `BB4Armada-Rebuild-windows-x86_64.zip`.
 
-BB4Armada-Rebuild is the host-side tool intended to translate code from your own Bloodborne game files into an **AArch64 AOT library** for BB4Armada-Core on Linux ARM64 handhelds. The tool runs on a **Windows PC**; the generated library is used by a **Linux/ArmadaOS device**, such as the Retroid Pocket 6.
+The bundled Orbis CLI requires Microsoft's **Visual C++ 2015–2022 Redistributable (x64)**. Install it from [Microsoft's official download](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports that `VCRUNTIME140.dll` is missing. The Microsoft runtime is not included in the ZIP.
 
-**This is not an Android application.** References to Android below concern the original upstream project and its historical compilation targets, not the intended BB4Armada platform.
+## Use the tool
 
-## Planned workflow
+1. Supply your own lawfully obtained Bloodborne files: the base and 1.09 update PKGs, or an extracted game with the update merged.
+2. Choose the source and an output folder in the Windows GUI. For PKG input, the bundled Orbis CLI extracts the files locally.
+3. Select a profile and start the AOT build. Compilation runs on your PC; game files and generated game-specific AOT output are not uploaded.
+4. Use the generated output with BB4Armada-Core on your ArmadaOS/Linux ARM64 device.
 
-1. Supply your own lawfully obtained Bloodborne files (PKGs or an extracted game).
-2. Run the Windows graphical rebuild tool.
-3. For PKG input, extract locally using the separate **Orbis CLI** executable.
-4. Generate the device-compatible AOT library on your PC.
-5. Copy the generated AOT output into the game directory for BB4Armada-Core on ArmadaOS.
+The tool includes **Compatible** and **RP6 Optimized** profiles. It records GUI worker diagnostics locally in `bb-recomp-gui.log` in the selected output directory.
 
-The exact output format, compatibility and install procedure will be documented after public build and device validation.
+## Build and package
 
-## Intended features
+`package-windows.sh` builds the Windows x86-64 package. The [candidate tooling workflow](https://github.com/millee91/BB4Armada/actions/workflows/candidate-builds.yml) creates downloadable build artifacts without publishing a release.
 
-- Windows x86-64 graphical interface and local AOT compilation.
-- Integrated [Orbis CLI](https://github.com/Antti/orbis) v0.6.0 as a separate extraction utility.
-- Retroid Pocket 6 / ArmadaOS profiles (Compatible and RP6 Optimized). The private 540p game-code variant is not included in this migration.
-- No game files or game-derived AOT binaries included in public releases.
-
-## Windows prerequisite
-
-The bundled Orbis CLI is a prebuilt Windows MSVC executable and requires Microsoft's **Visual C++ 2015–2022 Redistributable (x64)**. Install it from [Microsoft's official download](https://aka.ms/vs/17/release/vc_redist.x64.exe) if Windows reports that `VCRUNTIME140.dll` is missing. The Microsoft runtime is not included in this project's ZIP.
-
-## Building and releases
-
-There is **no verified BB4Armada-Rebuild release in this repository yet**. `package-windows.sh` is the candidate build script; it does not require user game files. The GUI records worker diagnostics in `bb-recomp-gui.log` in the selected output directory. The build scripts and downloads described in the original upstream documentation below belong to that upstream project, and may refer to Android. Do not assume they produce the intended ArmadaOS-compatible BB4Armada build.
-
-## License, upstream and credits
+## License and upstream
 
 This repository is forked from [ducvd89/Bloodborne-android-rebuild-tool](https://github.com/ducvd89/Bloodborne-android-rebuild-tool), licensed under **GPL-3.0-or-later**; retain the inherited license and contributor notices when modifying or redistributing it.
 
