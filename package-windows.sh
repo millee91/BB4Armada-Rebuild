@@ -6,7 +6,7 @@
 # BB4Armada-Rebuild is a modified version of the upstream tool.
 # bb-recomp.exe is one static program (window and command line: Dear ImGui + SDL3, FEXCore's front end, LLVM 23 with the X86 and AArch64
 # code generators and LLD built from source for mingw), next to Orbis CLI and share/bb-recomp (the AArch64 x87 helper object and the
-# link stubs). It needs Windows 10 (1903 or newer) or 11, 64-bit, and nothing else: no LLVM, no Visual C++ runtime. Everything is built at nice 19
+# link stubs). It needs Windows 10 (1903 or newer) or 11, 64-bit. The Orbis CLI uses Microsoft's Visual C++ runtime. Everything is built at nice 19
 # with 22 jobs. Needs: cmake, ninja, curl, tar, xz, zstd, python3; the LLVM tarball of fetch-deps.sh (its llvm-tblgen builds the cross LLVM);
 # the Android NDK r29 for the helper object (see package.sh). Needs network the first time (llvm-mingw, the LLVM sources, SDL3, ...).
 # --test runs bb-recomp.exe under Wine (if installed) on the PKG folder: slow, see docs/NATIVE_CPU.md.
