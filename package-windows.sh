@@ -22,7 +22,7 @@ while (( $# )); do
 done
 J=${BB_JOBS:-22}
 run() { nice -n 19 "$@"; }
-VERSION=${BB_RECOMP_VERSION:-1.3.0-bb4armada.1}
+VERSION=${BB_RECOMP_VERSION:-1.3.0-bb4armada.2}
 LLVM_VER=${BB_LLVM_VERSION:-23.1.3}
 MINGW_TAG=${BB_LLVM_MINGW_TAG:-20261020}
 deps=${BB_RECOMP_DEPS:-$root/.local-deps}
