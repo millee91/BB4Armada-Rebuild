@@ -14,14 +14,20 @@ The bundled Orbis CLI requires Microsoft's **Visual C++ 2015–2022 Redistributa
 
 1. Supply your own lawfully obtained Bloodborne files: the base and 1.09 update PKGs, or an extracted game with the update merged.
 2. Choose the source and an output folder in the Windows GUI. For PKG input, the bundled Orbis CLI extracts the files locally.
-3. Select a profile and start the AOT build. Compilation runs on your PC; game files and generated game-specific AOT output are not uploaded.
+3. Choose an AOT profile and start the build. **RP6 Optimized (O2)** selects the higher-optimization AOT compiler profile for the Retroid Pocket 6; **Compatible (upstream)** uses the upstream-compatible profile.
 4. Use the generated output with BB4Armada-Core on your ArmadaOS/Linux ARM64 device.
 
-The tool includes **Compatible** and **RP6 Optimized** profiles. It records GUI worker diagnostics locally in `bb-recomp-gui.log` in the selected output directory.
+The compiler runs locally on your PC. Game files and generated game-specific AOT output are not uploaded. RP6 graphics resolution, frame-rate target and Vela settings are configured by BB4Armada-Core, separately from the AOT compiler profile.
+
+## RP6 and Vela settings in Core
+
+The optional RP6 performance profile in Core uses 960×540 rendering and output, a 30 FPS target, live resolution and model LOD 2. It disables chromatic aberration, depth of field, motion blur, SSAO, game anti-aliasing, dynamic shadows and screen-space reflections while keeping the normal settings file intact.
+
+Core's `--vela` launch profile also requests 960×540 scene/output resolution and disables the internal upscaler for external Vela upscaling and frame generation through Steam.
 
 ## Build and package
 
-`package-windows.sh` builds the Windows x86-64 package. The [candidate tooling workflow](https://github.com/millee91/BB4Armada/actions/workflows/candidate-builds.yml) creates downloadable build artifacts without publishing a release.
+`package-windows.sh` builds the Windows x86-64 package. The [candidate tooling workflow](https://github.com/millee91/BB4Armada/actions/workflows/candidate-builds.yml) creates downloadable build artifacts without publishing a release. The released tool and its corresponding source are available from the main BB4Armada release.
 
 ## License and upstream
 
